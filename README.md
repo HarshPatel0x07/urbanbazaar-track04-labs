@@ -12,3 +12,5 @@ Exit code 0: within the limit of bad records. 2: over the limit. 1: an error suc
 Settings come from, in order of priority: command-line options, environment variables `UB_LOADER_*`, the config file, the defaults.
 The API token, if any, is read only from the environment (`UB_LOADER_API_TOKEN`) and never printed or logged. A config file that sets `api_token` is refused.
 Exact versions for development are in `uv.lock` (`uv sync --locked`); the lock only uses releases uploaded on or before 5 Nov 2026.
+
+Run it after the nightly load.
