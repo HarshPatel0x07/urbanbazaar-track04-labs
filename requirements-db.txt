@@ -1,0 +1,38 @@
+annotated-types==0.8.0
+    # via pydantic
+cffi==2.1.1
+    # via cryptography
+cryptography==51.0.1
+    # via oracledb
+hypothesis==6.170.14
+    # via -r requirements-db.in
+iniconfig==2.3.1
+    # via pytest
+oracledb==26.1.0
+    # via -r requirements-db.in
+packaging==26.4
+    # via pytest
+pluggy==1.7.0
+    # via pytest
+pycparser==3.12
+    # via cffi
+pydantic==2.14.4
+    # via -r requirements-db.in
+pydantic-core==2.50.5
+    # via pydantic
+pygments==2.21.0
+    # via pytest
+pytest==9.2.0
+    # via -r requirements-db.in
+setuptools==84.2.1
+    # via -r requirements-db.in
+sortedcontainers==2.4.0
+    # via hypothesis
+typing-extensions==4.16.0
+    # via
+    #   oracledb
+    #   pydantic
+    #   pydantic-core
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via pydantic
