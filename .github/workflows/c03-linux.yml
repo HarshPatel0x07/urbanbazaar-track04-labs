@@ -1,0 +1,18 @@
+name: C03 Linux behaviour
+on:
+  push:
+    branches: [t04e2/c03-linux]
+permissions:
+  contents: read
+concurrency:
+  group: c03-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Show Linux behaviour
+        run: bash c03/linux_demo.sh
