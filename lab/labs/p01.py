@@ -322,8 +322,11 @@ def check_image(results, repo, scratch):
         return
     ran = subprocess.run([docker, "run", "--rm", "-v", f"{feed}:/data:ro", tag, "/data/slice20.jsonl"],
                          capture_output=True, text=True, timeout=120)
+    why = ran.stderr.strip()[-300:]
+    if ran.returncode in (126, 127):  # the engine ran the feed path as a program
+        why = "Start ub-loader with ENTRYPOINT, so that a feed path typed after the image name reaches it."
     record(results, ran.returncode == 2 and '"rejected": 1' in ran.stdout,
-           "The image loads the sample feed and exits 2", f"exit {ran.returncode}: {ran.stderr[-300:]}")
+           "The image loads the sample feed and exits 2", f"exit {ran.returncode}: {why}")
     who = subprocess.run([docker, "run", "--rm", "--entrypoint", "id", tag, "-u"], capture_output=True, text=True,
                          timeout=60)
     record(results, who.returncode == 0 and who.stdout.strip() not in ("", "0"),
