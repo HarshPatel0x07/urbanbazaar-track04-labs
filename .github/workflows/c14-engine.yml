@@ -1,0 +1,76 @@
+name: C14 real engine checks
+on:
+  push:
+    branches: [t04e2/c14-engine]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23.26.4-slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "true"
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 18
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-db.txt
+      - name: Install pinned tools
+        run: python -m pip install -r requirements-db.txt
+      - name: Unit tests on SQLite
+        run: python -m pytest -q -p no:cacheprovider tests --engine sqlite
+      - name: Create a schema for this run only
+        env:
+          CONTAINER: ${{ job.services.oracle.id }}
+          SCHEMA: t04_run_${{ github.run_id }}_${{ github.run_attempt }}
+        run: |
+          APP_PASSWORD="p$(openssl rand -hex 12)"
+          echo "::add-mask::$APP_PASSWORD"
+          docker exec "$CONTAINER" createAppUser "$SCHEMA" "$APP_PASSWORD" FREEPDB1
+          echo "APP_PASSWORD=$APP_PASSWORD" >> "$GITHUB_ENV"
+          echo "APP_USER=$SCHEMA" >> "$GITHUB_ENV"
+      - name: The same tests on Oracle
+        run: |
+          if python -m pytest -q -p no:cacheprovider tests --engine oracle; then
+            echo "Oracle agreed with SQLite, which this demonstration does not expect" && exit 1
+          fi
+      - name: Store an empty string on both engines
+        run: python probe.py
+      - name: The repaired query on both engines
+        run: |
+          python -m pytest -q -p no:cacheprovider tests --engine sqlite --fixed
+          python -m pytest -q -p no:cacheprovider tests --engine oracle --fixed
+      - name: Trace what survives a rollback
+        run: python rollback_trace.py
+      - name: Sweep abandoned tables
+        run: python sweep.py
+      - name: Drop the schema of this run
+        if: always()
+        env:
+          CONTAINER: ${{ job.services.oracle.id }}
+        run: |
+          docker exec -i "$CONTAINER" sqlplus -s / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          SET HEADING OFF FEEDBACK OFF
+          ALTER SESSION SET CONTAINER = FREEPDB1;
+          SELECT 'test schemas before drop: ' || COUNT(*) FROM dba_users WHERE username LIKE 'T04\_%' ESCAPE '\';
+          DROP USER $APP_USER CASCADE;
+          SELECT 'test schemas after drop: ' || COUNT(*) FROM dba_users WHERE username LIKE 'T04\_%' ESCAPE '\';
+          SQL
