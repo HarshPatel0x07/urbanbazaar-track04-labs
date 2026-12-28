@@ -1,0 +1,43 @@
+name: three action mistakes
+on:
+  push:
+    branches: [t04e2/d01-broken]
+  schedule:
+    - cron: "40 21 * * *"   # 03:10 in India, after the 02:00 feed; fires from main only
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  no-shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-broken
+  docker-on-windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/count-check
+        with:
+          feed: tests/data/slice20.jsonl
+          report: report.json
+  same-name:
+    name: same-name py${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    steps:
+      - run: echo "${{ matrix.python }}" > report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+          retention-days: 1

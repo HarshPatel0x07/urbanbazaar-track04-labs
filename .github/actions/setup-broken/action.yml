@@ -1,0 +1,6 @@
+name: Broken setup
+description: A composite step with no shell
+runs:
+  using: composite
+  steps:
+    - run: python --version
