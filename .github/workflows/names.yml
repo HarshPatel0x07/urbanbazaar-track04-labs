@@ -1,0 +1,49 @@
+name: artifact names
+on:
+  push:
+    branches: [t04e2/d01-names]
+permissions:
+  contents: read
+jobs:
+  twice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "first upload" > report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+          retention-days: 1
+      - run: echo "second upload, same job" > report.txt
+      - id: again
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+          retention-days: 1
+      - run: echo "second upload in the same job = ${{ steps.again.outcome }}"
+  later:
+    needs: twice
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "upload from a later job" > report.txt
+      - id: later
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+          retention-days: 1
+      - run: echo "upload from a later job = ${{ steps.later.outcome }}"
+  fetch:
+    needs: later
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+      - run: cat report.txt
