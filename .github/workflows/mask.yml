@@ -1,0 +1,25 @@
+name: masking and a missing checkout
+on:
+  push:
+    branches: [t04e2/d01-names]
+permissions:
+  contents: read
+jobs:
+  mask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Print a masked value in other forms
+        run: |
+          token="demo-token-$GITHUB_RUN_ID"
+          echo "::add-mask::$token"
+          echo "as is      $token"
+          echo "base64     $(printf %s "$token" | base64)"
+          echo "hex        $(printf %s "$token" | od -An -tx1 | tr -d ' \n')"
+          echo "reversed   $(printf %s "$token" | rev)"
+          echo "two halves ${token:0:8} ${token:8}"
+  no-checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: ./.github/actions/setup-loader
