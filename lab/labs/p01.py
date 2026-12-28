@@ -62,8 +62,25 @@ $ docker build -t ub-loader:first .
 """
 NEEDED = ["pyproject.toml", "uv.lock", "README.md", "config/ub_loader.toml", "src/ub_loader/cli.py",
           "src/ub_loader/py.typed"]
-LOCAL = [".env", ".git/HEAD", ".venv/pyvenv.cfg", "src/ub_loader/__pycache__/cli.cpython-314.pyc"]
+LOCAL = [".env", ".git/HEAD", ".venv/Lib/site-packages/windows_only.txt",
+         "src/ub_loader/__pycache__/cli.cpython-314.pyc"]
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+
+
+def lock(folder):
+    """Write uv.lock when uv is here, so that you can build the image yourself. The file checks do not need it."""
+    uv = find_uv()
+    if uv:
+        try:
+            subprocess.run(uv + ["lock"], cwd=folder, env=clean_env(), capture_output=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            print("NOTE  uv lock took too long; run it in ub-loader before you build the image")
+
+
+def installs(command):
+    """Whether a RUN line installs the project's dependencies; installing uv itself does not count."""
+    rest = re.sub(r"pip install(\s+-\S+)*\s+[\"']?uv(==[\w.]+)?[\"']?", "", command)
+    return re.search(r"\b(uv (pip )?sync|pip install)\b", rest) is not None
 
 
 def setup(root):
@@ -72,13 +89,11 @@ def setup(root):
         write(repo / rel, text)
     for rel, text in (("Dockerfile", FIRST), (".dockerignore", IGNORE_FIRST), (".gitignore", GITIGNORE),
                       (".env", "UB_LOADER_API_TOKEN=practice-token-not-real\n"),
-                      (".venv/pyvenv.cfg", "home = C:\\Users\\rohan\\tools\\py314\n"),
-                      (".venv/Scripts/python.exe", "a stand-in for a Windows program\n"),
+                      # Not a working environment: uv would try to start a stand-in python.exe and fail to lock.
+                      (".venv/Lib/site-packages/windows_only.txt", "a stand-in for a Windows environment\n"),
                       ("src/ub_loader/__pycache__/cli.cpython-314.pyc", "a stand-in for compiled code\n")):
         write(repo / rel, text)
-    uv = find_uv()
-    if uv:  # a lock lets you build the image yourself; the checks below do not need it
-        subprocess.run(uv + ["lock"], cwd=repo, env=clean_env(), capture_output=True, timeout=300)
+    lock(repo)
     dates = dict(ENV, GIT_AUTHOR_DATE="2028-10-23T09:00:00+05:30", GIT_COMMITTER_DATE="2028-10-23T09:00:00+05:30")
     for args in (["init", "-q", "-b", "add-dockerfile"], ["add", "-A"],
                  ["-c", "user.name=Rohan Mehta", "-c", "user.email=rohan@example.com", "commit", "-q",
@@ -198,9 +213,8 @@ def check_image(results, repo, scratch):
         return
     context = scratch / "context"
     shutil.copytree(repo, context)
-    uv = find_uv()
-    if not (context / "uv.lock").is_file() and uv:
-        subprocess.run(uv + ["lock"], cwd=context, env=clean_env(), capture_output=True, timeout=300)
+    if not (context / "uv.lock").is_file():
+        lock(context)
     feed = scratch / "feed"
     feed.mkdir()
     shutil.copyfile(context / "tests/data/slice20.jsonl", feed / "slice20.jsonl")
@@ -249,10 +263,10 @@ def check(root, scratch):
            f"The last USER is {user!r}. Use a number such as USER 10001:10001.")
 
     steps = [(stage, n, name, rest) for stage in built for n, (name, rest) in enumerate(stage["steps"])]
-    installs = [s for s in steps if s[2] == "RUN" and re.search(r"\b(uv (pip )?sync|pip install)\b", s[3])]
+    installing = [s for s in steps if s[2] == "RUN" and installs(s[3])]
     ordered = locked = False
-    if installs:
-        stage, position, _, command = installs[0]
+    if installing:
+        stage, position, _, command = installing[0]
         copied = [src for name, rest in stage["steps"][:position] if name in ("COPY", "ADD")
                   for src in (copy_parts(rest)[1] if copy_parts(rest)[0] is None else [])]
         code = [s for s in copied if s in (".", "./", "src", "*") or s.startswith("src/")]
@@ -267,7 +281,7 @@ def check(root, scratch):
     carried = [copy_parts(rest)[0] for name, rest in final["steps"] if name == "COPY"]
     whole = any(name in ("COPY", "ADD") and copy_parts(rest)[0] is None and "." in copy_parts(rest)[1]
                 for name, rest in final["steps"])
-    installs_late = any(s[0] is final for s in installs)
+    installs_late = any(s[0] is final for s in installing)
     record(results, len(built) > 1 and final["base"] not in earlier and any(c in earlier for c in carried)
            and not whole and not installs_late, "The final stage copies the built environment, not the tools",
            "Install in a build stage. Start the final stage from the base image and COPY --from the build stage.")
