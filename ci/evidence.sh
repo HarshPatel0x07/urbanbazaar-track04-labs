@@ -168,18 +168,18 @@ cd "$TOP" || exit 1
 
 part signals
 mkdir -p sig && cp docker/slow_load.py sig/
-printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD python slow_load.py\n' "$PY" > sig/plain.Dockerfile
-printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD python slow_load.py | cat\n' "$PY" > sig/shell.Dockerfile
-printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD ["python", "slow_load.py"]\n' "$PY" > sig/exec.Dockerfile
-printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD ["python", "slow_load.py", "--handle"]\n' "$PY" > sig/handler.Dockerfile
-for form in plain shell exec handler; do
+printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD python slow_load.py\n' "$PY" > sig/shell-form.Dockerfile
+printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD python slow_load.py | cat\n' "$PY" > sig/piped-form.Dockerfile
+printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD ["python", "slow_load.py"]\n' "$PY" > sig/exec-form.Dockerfile
+printf 'FROM %s\nCOPY slow_load.py /app/\nWORKDIR /app\nCMD ["python", "slow_load.py", "--handle"]\n' "$PY" > sig/with-handler.Dockerfile
+for form in shell-form piped-form exec-form with-handler; do
     docker build -q -f "sig/$form.Dockerfile" -t "sig:$form" sig > /dev/null
     say "docker run -d --name $form sig:$form > /dev/null; sleep 3; docker exec $form cat /proc/1/cmdline | tr '\\0' ' '; echo"
     say "start=\$(date +%s); docker stop $form > /dev/null; echo \"stopped after \$((\$(date +%s)-start)) s\""
     say "docker inspect --format 'exit {{.State.ExitCode}}' $form; docker logs $form | tail -n 2"
     docker rm "$form" > /dev/null
 done
-say "docker run -d --name unbuffered -e PYTHONUNBUFFERED=1 sig:exec > /dev/null; sleep 3; docker stop unbuffered > /dev/null"
+say "docker run -d --name unbuffered -e PYTHONUNBUFFERED=1 sig:exec-form > /dev/null; sleep 3; docker stop unbuffered > /dev/null"
 say "docker inspect --format 'exit {{.State.ExitCode}}' unbuffered; docker logs unbuffered | tail -n 2"
 docker rm unbuffered > /dev/null
 
