@@ -1,0 +1,3 @@
+# The dev environment. Reviewed like code.
+max_bad_share = 0.05
+log_level = "INFO"

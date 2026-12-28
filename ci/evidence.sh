@@ -39,7 +39,7 @@ say 'docker buildx imagetools inspect $PY | head -n 16'
 
 # Rohan's folder: the loader, its history, and what a developer's machine leaves lying around.
 cd loader || exit 1
-git init -q && git add -A && git -c user.name=rohan -c user.email=rohan@example.com commit -qm "Loader 1.0.0"
+git init -q && git add -A && git -c user.name=rohan -c user.email=rohan@example.com commit -qm "Loader 1.1.0"
 printf 'UB_LOADER_API_TOKEN=practice-token-not-real\n' > .env
 mkdir -p .venv/Scripts src/ub_loader/__pycache__
 head -c 1000000 /dev/zero > .venv/Scripts/python.exe
@@ -68,6 +68,8 @@ cp "$TOP/docker/Dockerfile" Dockerfile
 cp "$TOP/docker/dockerignore" .dockerignore
 part good_build
 say 'docker build -t ub-loader:good .'
+part touched
+say 'touch src/ub_loader/cli.py && docker build -t ub-loader:good .'
 part good_change
 say "echo '# a comment only' >> src/ub_loader/cli.py"
 say 'docker build -t ub-loader:good .'
@@ -78,6 +80,8 @@ part good_look
 say 'docker run --rm --entrypoint id ub-loader:good'
 say 'docker run --rm --entrypoint ls ub-loader:good -A /app'
 say 'docker run --rm --entrypoint python ub-loader:good --version'
+say "docker run --rm --entrypoint python ub-loader:good -c 'import ub_loader; print(ub_loader.__version__)'"
+say 'docker run --rm --entrypoint ls ub-loader:good /app/config'
 say 'docker run --rm --entrypoint head ub-loader:good -n 1 /app/.venv/bin/ub-loader'
 say "docker image inspect --format 'user={{.Config.User}} entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}' ub-loader:good"
 say "docker history --format '{{.Size}}\t{{.CreatedBy}}' ub-loader:good | head -n 9 | cut -c1-90"
@@ -102,6 +106,10 @@ part args
 say 'docker run --rm -v "$PWD/feed:/data:ro" ub-loader:good /data/slice20.jsonl --max-bad-share 0.05 2>/dev/null'
 say 'docker run --rm -v "$PWD/feed:/data:ro" ub-loader:good /data/slice20.jsonl --max-bad-share 0.02 2>/dev/null'
 say 'docker run --rm ub-loader:good | head -n 4'
+
+part settings
+say 'docker run --rm -v "$PWD/feed:/data:ro" ub-loader:good /data/slice20.jsonl --config /app/config/dev.toml 2>/dev/null'
+say 'docker run --rm -v "$PWD/feed:/data:ro" ub-loader:good /data/slice20.jsonl --config /app/config/prod.toml 2>/dev/null'
 
 part two
 say "docker run --name first-copy --entrypoint python ub-loader:good -c \"open('/tmp/note.txt','w').write('x')\""
@@ -201,8 +209,23 @@ say 'docker build --no-cache -q -t ub-loader:once .'
 say 'docker build --no-cache -q -t ub-loader:twice .'
 
 part retag
-say 'docker tag ub-loader:good ub-loader:1.0.0'
-say "docker image inspect --format '{{.Id}}' ub-loader:1.0.0"
-say 'docker tag ub-loader:first ub-loader:1.0.0'
-say "docker image inspect --format '{{.Id}}' ub-loader:1.0.0"
+say 'docker tag ub-loader:good ub-loader:1.1.0'
+say "docker image inspect --format '{{.Id}}' ub-loader:1.1.0"
+say 'docker tag ub-loader:first ub-loader:1.1.0'
+say "docker image inspect --format '{{.Id}}' ub-loader:1.1.0"
+
+# A registry that lives only on this runner: nothing leaves it.
+docker run -d -p 127.0.0.1:5000:5000 --name registry registry:2.8.3 > /dev/null 2>&1
+for n in 1 2 3 4 5 6 7 8 9 10; do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+part registry
+say 'docker tag ub-loader:good localhost:5000/ub-loader:1.1.0'
+say 'docker push localhost:5000/ub-loader:1.1.0'
+say "docker image inspect --format 'Id {{.Id}}' localhost:5000/ub-loader:1.1.0"
+ref=$(docker image inspect --format '{{index .RepoDigests 0}}' localhost:5000/ub-loader:1.1.0)
+export ref
+say 'echo "$ref"'
+docker image rm localhost:5000/ub-loader:1.1.0 > /dev/null
+say 'docker pull "$ref"'
+say "docker image inspect --format 'Id {{.Id}}' \"\$ref\""
+docker rm -f registry > /dev/null
 echo "evidence parts:"; ls "$TOP/evidence"

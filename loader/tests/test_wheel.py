@@ -38,7 +38,7 @@ def test_wheel_contents(installed: tuple[Path, Path]) -> None:
     wheel, _ = installed
     with zipfile.ZipFile(wheel) as z:
         names = z.namelist()
-    assert wheel.name == "ub_loader-1.0.0-py3-none-any.whl"
+    assert wheel.name == "ub_loader-1.1.0-py3-none-any.whl"
     assert any(n.endswith("py.typed") for n in names)
     assert not any("tests" in n.split("/") for n in names)
 

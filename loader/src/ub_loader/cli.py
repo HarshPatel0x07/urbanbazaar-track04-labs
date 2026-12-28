@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
@@ -42,6 +43,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         log.exception("run_failed")          # one JSON record with the traceback in "exc"; no plain traceback on stderr
         return FAILED
     within = report.bad_share <= settings.max_bad_share
+    reasons = Counter(reason for _, reason in report.rejected)
     summary = {
         "lines": report.total,
         "valid": report.valid,
@@ -49,6 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "bad_share": round(report.bad_share, 4),
         "within_limit": within,
         "valid_total": str(report.valid_total),
+        "rejected_reasons": dict(sorted(reasons.items())),
     }
     print(json.dumps(summary))
     return OK if within else OVER_LIMIT

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ub-loader"
-version = "1.0.0"
+version = "1.1.0"
 description = "Load and check a partner order feed: validate, quarantine, reconcile."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -23,6 +23,7 @@ ub_loader = ["py.typed"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
+mypy_path = "src"
 
 [tool.ruff]
 line-length = 120
@@ -33,10 +34,11 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 addopts = "-p no:cacheprovider"
 markers = ["wheel: builds and installs the wheel (slow)"]
 [tool.uv]
 # The series rule: no release younger than 7 days. The cutoff is the day the pins were chosen (12 Nov 2026) less 7 days. A fixed date makes the lock repeatable; "7 days" moves every time you lock.
 exclude-newer = "2026-11-05T00:00:00Z"
 [dependency-groups]
-dev = ["mypy==2.4.1", "ruff==0.17.3"]
+dev = ["hypothesis==6.170.14", "mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.3", "setuptools==84.2.1"]
