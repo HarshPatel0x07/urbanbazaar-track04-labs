@@ -22,6 +22,7 @@ say "docker info --format '{{.Driver}} {{json .DriverStatus}}'"
 say "docker buildx version"
 
 part kernel
+say 'head -n 1 /etc/os-release'
 say 'uname -r'
 say 'docker run --rm $ALPINE uname -r'
 say 'docker run --rm $PY uname -r'
@@ -77,6 +78,7 @@ part good_look
 say 'docker run --rm --entrypoint id ub-loader:good'
 say 'docker run --rm --entrypoint ls ub-loader:good -A /app'
 say 'docker run --rm --entrypoint python ub-loader:good --version'
+say 'docker run --rm --entrypoint head ub-loader:good -n 1 /app/.venv/bin/ub-loader'
 say "docker image inspect --format 'user={{.Config.User}} entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}' ub-loader:good"
 say "docker history --format '{{.Size}}\t{{.CreatedBy}}' ub-loader:good | head -n 9 | cut -c1-90"
 
@@ -102,10 +104,10 @@ say 'docker run --rm -v "$PWD/feed:/data:ro" ub-loader:good /data/slice20.jsonl 
 say 'docker run --rm ub-loader:good | head -n 4'
 
 part two
-say "docker run --name a --entrypoint python ub-loader:good -c \"open('/tmp/note.txt','w').write('from a')\""
-say 'docker run --name b --entrypoint ls ub-loader:good -A /tmp'
-say 'docker diff a'
-say 'docker rm a b'
+say "docker run --name first-copy --entrypoint python ub-loader:good -c \"open('/tmp/note.txt','w').write('x')\""
+say 'docker run --name second-copy --entrypoint ls ub-loader:good -A /tmp'
+say 'docker diff first-copy'
+say 'docker rm first-copy second-copy'
 
 part users
 mkdir -p shared && cp loader/tests/data/slice20.jsonl shared/ && chmod 644 shared/slice20.jsonl
