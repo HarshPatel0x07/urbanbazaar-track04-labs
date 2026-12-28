@@ -1,4 +1,8 @@
-"""Tests of the command: exit codes and what goes to which stream. The command runs in the test process, no install needed."""
+"""Tests of the command: exit codes and what goes to which stream.
+
+The command runs in the test process, so no install is needed.
+"""
+
 import json
 from pathlib import Path
 
@@ -40,3 +44,24 @@ def test_summary_is_on_stdout_and_logs_on_stderr(capsys: pytest.CaptureFixture[s
     captured = capsys.readouterr()
     json.loads(captured.out)
     assert all(json.loads(x)["run_id"] for x in captured.err.splitlines())
+
+
+def test_the_summary_counts_each_reason(capsys: pytest.CaptureFixture[str]) -> None:
+    main([str(SLICE)])
+    assert json.loads(capsys.readouterr().out)["rejected_reasons"] == {"json_invalid": 1}
+
+
+def test_a_clean_feed_has_no_reasons(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lines = SLICE.read_text(encoding="utf-8").splitlines()
+    clean = tmp_path / "clean.jsonl"
+    clean.write_text("\n".join(lines[:17] + lines[18:]), encoding="utf-8")
+    assert main([str(clean)]) == OK
+    assert json.loads(capsys.readouterr().out)["rejected_reasons"] == {}
+
+
+def test_reasons_are_in_alphabetical_order(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    order = json.loads(SLICE.read_text(encoding="utf-8").splitlines()[1])
+    feed = tmp_path / "mixed.jsonl"
+    feed.write_text(json.dumps({**order, "channel": "Kiosk"}) + "\n{\n", encoding="utf-8")
+    main([str(feed)])
+    assert list(json.loads(capsys.readouterr().out)["rejected_reasons"]) == ["json_invalid", "literal_error"]
