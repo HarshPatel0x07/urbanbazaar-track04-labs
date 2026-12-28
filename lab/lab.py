@@ -7,13 +7,24 @@ Keep the folder outside OneDrive or other synced storage. Needs Python 3.13+ and
 """
 import argparse
 import importlib
+import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+
+
+def force_remove(function, path, _error):
+    """Git marks its object files read-only, and Windows will not delete those until the flag is cleared."""
+    try:
+        os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+        function(path)
+    except OSError:
+        pass  # leftovers in the scratch folder never change the check result
 
 
 def main():
@@ -40,7 +51,7 @@ def main():
     try:
         results = lab.check(root, scratch)
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        shutil.rmtree(scratch, onexc=force_remove)
     failed = 0
     for ok, name, hint in results:
         print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else f"\n      {hint}"))

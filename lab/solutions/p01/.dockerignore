@@ -1,11 +1,11 @@
 # Kept out of the build context. A plain name matches only at the top of the folder.
-**/__pycache__
+.git
 .env
 .env.*
-.git
 .venv
+.pytest_cache
+**/__pycache__
 **/*.pyc
 **/*.egg-info
-.pytest_cache
 feed
 tests

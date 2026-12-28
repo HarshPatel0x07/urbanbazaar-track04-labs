@@ -1,9 +1,9 @@
 """P01 lab: repair the loader's first image.
 
-Setup builds ub-loader as Rohan containerised it: a Dockerfile on a moving tag that runs as root, copies everything
-and reinstalls after every change, plus an ignore file that misses what matters. The checker reads the Dockerfile
-and works out which files the ignore rules keep out of the build. Docker is not needed. When a container engine
-answers, the checker also builds the image from a copy and runs it.
+Setup builds ub-loader 1.1.0 as C17 released it and as Rohan containerised it: a Dockerfile on a moving tag that
+runs as root, copies everything and reinstalls after every change, plus an ignore file that misses what matters. The
+checker reads the Dockerfile and works out which files the ignore rules keep out of the build. Docker is not needed.
+When a container engine answers, the checker also builds the image from a copy and runs it.
 """
 import json
 import re
@@ -15,7 +15,100 @@ from labs.c11 import PROJECT, clean_env, find_uv
 from labs.common import ENV, check as record
 from labs.common import write
 
-REQUIRES = ("c11",)  # the loader files, copied unchanged from Track 03
+REQUIRES = ("c11",)  # the loader files at 1.0.0, copied from Track 03
+
+# Release 1.1.0 (C17), applied to those files: the version, the reasons in the run summary, C17's test tools.
+RELEASE = (
+    ("pyproject.toml", 'version = "1.0.0"', 'version = "1.1.0"'),
+    ("pyproject.toml", 'plugins = ["pydantic.mypy"]', 'plugins = ["pydantic.mypy"]\nmypy_path = "src"'),
+    ("pyproject.toml", 'testpaths = ["tests"]', 'testpaths = ["tests"]\npythonpath = ["src"]'),
+    ("pyproject.toml", 'dev = ["mypy==2.4.1", "ruff==0.17.3"]',
+     'dev = ["hypothesis==6.170.14", "mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.3", "setuptools==84.2.1"]'),
+    ("src/ub_loader/cli.py", "import sys\n", "import sys\nfrom collections import Counter\n"),
+    ("src/ub_loader/cli.py", "    summary = {\n",
+     "    reasons = Counter(reason for _, reason in report.rejected)\n    summary = {\n"),
+    ("src/ub_loader/cli.py", '"valid_total": str(report.valid_total),\n',
+     '"valid_total": str(report.valid_total),\n        "rejected_reasons": dict(sorted(reasons.items())),\n'),
+    ("tests/test_wheel.py", "ub_loader-1.0.0-py3-none-any.whl", "ub_loader-1.1.0-py3-none-any.whl"),
+    ("README.md", "Exit code 0:", "The summary's `rejected_reasons` counts why lines were rejected, such as "
+     '`{"json_invalid": 1}`.\nExit code 0:'),
+)
+REASON_TESTS = '''
+
+def test_the_summary_counts_each_reason(capsys: pytest.CaptureFixture[str]) -> None:
+    main([str(SLICE)])
+    assert json.loads(capsys.readouterr().out)["rejected_reasons"] == {"json_invalid": 1}
+
+
+def test_a_clean_feed_has_no_reasons(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lines = SLICE.read_text(encoding="utf-8").splitlines()
+    clean = tmp_path / "clean.jsonl"
+    clean.write_text("\\n".join(lines[:17] + lines[18:]), encoding="utf-8")
+    assert main([str(clean)]) == OK
+    assert json.loads(capsys.readouterr().out)["rejected_reasons"] == {}
+
+
+def test_reasons_are_in_alphabetical_order(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    order = json.loads(SLICE.read_text(encoding="utf-8").splitlines()[1])
+    feed = tmp_path / "mixed.jsonl"
+    feed.write_text(json.dumps({**order, "channel": "Kiosk"}) + "\\n{\\n", encoding="utf-8")
+    main([str(feed)])
+    assert list(json.loads(capsys.readouterr().out)["rejected_reasons"]) == ["json_invalid", "literal_error"]
+'''
+# C16's environment files and C17's one entry point for the checks (the required check runs tasks.py ci).
+CONFIG = {
+    "config/dev.toml": '# The dev environment. Reviewed like code.\nmax_bad_share = 0.05\nlog_level = "INFO"\n',
+    "config/test.toml": '# The test environment. Reviewed like code.\nmax_bad_share = 0.01\nlog_level = "INFO"\n',
+    "config/prod.toml": '# The prod environment. Reviewed like code.\nmax_bad_share = 0.005\nlog_level = "INFO"\n',
+}
+TASKS = '''"""One entry point for every check: python tasks.py format | lint | types | test | ci"""
+
+import subprocess
+import sys
+
+PY = sys.executable
+CODE = ["src", "tests", "tasks.py"]
+RUFF = [PY, "-m", "ruff"]
+TARGETS = {
+    "format": [[*RUFF, "format", *CODE]],
+    "lint": [[*RUFF, "check", "--output-format", "concise", *CODE]],
+    "types": [[PY, "-m", "mypy", *CODE]],
+    "test": [[PY, "-m", "pytest", "-q"]],
+}
+CHECK_FORMAT = [*RUFF, "format", "--check", "--output-format", "concise", *CODE]
+TARGETS["ci"] = [CHECK_FORMAT, *TARGETS["lint"], *TARGETS["types"], *TARGETS["test"]]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1 or argv[0] not in TARGETS:
+        print("usage: python tasks.py format|lint|types|test|ci")
+        return 2
+    for step in TARGETS[argv[0]]:
+        print("> python", *step[1:], flush=True)
+        code = subprocess.run(step).returncode
+        if code:
+            print(f"stopped: exit {code}", flush=True)
+            return code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+
+
+def loader():
+    """The loader's main as C17 releases it: version 1.1.0 and 45 tests."""
+    files = dict(PROJECT)
+    for rel, old, new in RELEASE:
+        if files[rel].count(old) != 1:
+            raise SystemExit(f"setup: expected one {old!r} in {rel}")
+        files[rel] = files[rel].replace(old, new)
+    files["tests/test_cli.py"] = files["tests/test_cli.py"].rstrip("\n") + "\n" + REASON_TESTS
+    files.update(CONFIG)
+    files.update({"tasks.py": TASKS, ".python-version": "3.14\n"})
+    return files
+
 
 FIRST = """FROM python:3.14-slim
 WORKDIR /app
@@ -37,14 +130,16 @@ $ docker build -t ub-loader:first .
 [3/4] COPY . .
 [4/4] RUN pip install .
       Collecting pydantic<3,>=2.14
-      Successfully installed ... pydantic-2.14.4 pydantic-core-2.50.5 ... ub-loader-1.0.0
+      Successfully installed ... pydantic-2.14.4 pydantic-core-2.50.5 ... ub-loader-1.1.0
 
 $ docker run --rm ub-loader:first
-{"lines": 20, "valid": 19, "rejected": 1, "bad_share": 0.05, "within_limit": false, "valid_total": "29619.40"}
+{"lines": 20, "valid": 19, "rejected": 1, "bad_share": 0.05, "within_limit": false, "valid_total": "29619.40",
+ "rejected_reasons": {"json_invalid": 1}}
 $ docker run --rm ub-loader:first id
 uid=0(root) gid=0(root) groups=0(root)
 $ docker run --rm ub-loader:first ls -A /app
-.env .git .venv Dockerfile README.md build config pyproject.toml src tests uv.lock
+.dockerignore .env .git .gitignore .python-version .venv Dockerfile README.md build config pyproject.toml src
+tasks.py tests uv.lock
 $ docker run --rm ub-loader:first cat /app/.env
 UB_LOADER_API_TOKEN=practice-token-not-real
 $ docker run --rm ub-loader:first python --version
@@ -58,7 +153,7 @@ $ docker build -t ub-loader:first .
 [4/4] RUN pip install .
       Collecting pydantic<3,>=2.14
       Downloading pydantic_core-2.50.5-cp314-cp314-manylinux2014_x86_64.whl (2.3 MB)
-      Successfully installed ... pydantic-2.14.4 pydantic-core-2.50.5 ... ub-loader-1.0.0
+      Successfully installed ... pydantic-2.14.4 pydantic-core-2.50.5 ... ub-loader-1.1.0
 """
 NEEDED = ["pyproject.toml", "uv.lock", "README.md", "config/ub_loader.toml", "src/ub_loader/cli.py",
           "src/ub_loader/py.typed"]
@@ -85,7 +180,7 @@ def installs(command):
 
 def setup(root):
     repo = root / "ub-loader"
-    for rel, text in PROJECT.items():
+    for rel, text in loader().items():
         write(repo / rel, text)
     for rel, text in (("Dockerfile", FIRST), (".dockerignore", IGNORE_FIRST), (".gitignore", GITIGNORE),
                       (".env", "UB_LOADER_API_TOKEN=practice-token-not-real\n"),
