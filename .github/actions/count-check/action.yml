@@ -1,0 +1,15 @@
+name: Count check
+description: Count the feed lines in a clean container and compare with the report
+inputs:
+  feed:
+    description: The feed file
+    required: true
+  report:
+    description: The loader's JSON report
+    required: true
+runs:
+  using: docker
+  image: Dockerfile
+  args:
+    - ${{ inputs.feed }}
+    - ${{ inputs.report }}

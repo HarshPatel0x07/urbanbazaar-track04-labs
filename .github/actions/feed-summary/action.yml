@@ -1,0 +1,14 @@
+name: Feed summary
+description: Check that every line has one outcome, then write the job summary
+inputs:
+  report:
+    description: The loader's JSON report
+    required: true
+  tested:
+    description: The result line from the test jobs
+outputs:
+  accepted:
+    description: Value of the accepted orders
+runs:
+  using: node24
+  main: index.js

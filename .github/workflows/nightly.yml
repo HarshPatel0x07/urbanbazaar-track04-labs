@@ -1,0 +1,70 @@
+name: ub-loader nightly
+on:
+  push:
+    branches: [t04e2/d01-reuse]
+  schedule:
+    - cron: "40 21 * * *"   # 03:10 in India, after the 02:00 feed; fires from main only
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    uses: ./.github/workflows/loader-tests.yml
+    with:
+      python: ${{ matrix.python }}
+  reconcile:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: &feed
+      FEED: tests/data/slice20.jsonl
+      MAX_BAD_SHARE: "0.05"
+    steps:
+      - &checkout
+        name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up the loader
+        uses: ./.github/actions/setup-loader
+      - name: Load the sample feed
+        shell: bash
+        run: ub-loader "$FEED" --max-bad-share "$MAX_BAD_SHARE" > report.json
+      - name: Write the reconciliation summary
+        id: summary
+        uses: ./.github/actions/feed-summary
+        with:
+          report: report.json
+          tested: ${{ needs.tests.outputs.passed }}
+      - name: Read the action's output
+        shell: bash
+        env:
+          ACCEPTED: ${{ steps.summary.outputs.accepted }}
+        run: echo "accepted=$ACCEPTED"
+      - name: Keep the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feed-report
+          path: report.json
+          retention-days: 3
+  recount:
+    needs: reconcile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: *feed
+    steps:
+      - *checkout
+      - name: Fetch the report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feed-report
+      - name: Count the lines in a clean container
+        uses: ./.github/actions/count-check
+        with:
+          feed: ${{ env.FEED }}
+          report: report.json

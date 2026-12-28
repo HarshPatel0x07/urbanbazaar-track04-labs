@@ -1,0 +1,34 @@
+name: loader tests
+on:
+  workflow_call:
+    inputs:
+      python:
+        type: string
+        required: true
+      os:
+        type: string
+        default: ubuntu-24.04
+    outputs:
+      passed:
+        description: The last line of the pytest run
+        value: ${{ jobs.test.outputs.passed }}
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 10
+    outputs:
+      passed: ${{ steps.pytest.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-loader
+        with:
+          python-version: ${{ inputs.python }}
+      - id: pytest
+        shell: bash
+        env:
+          PY: ${{ inputs.python }}
+        run: |
+          python -m pytest -q | tee pytest.txt
+          echo "passed=Python $PY: $(tail -n 1 pytest.txt)" >> "$GITHUB_OUTPUT"
