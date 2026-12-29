@@ -1,0 +1,62 @@
+name: r03 token
+on:
+  push:
+    branches: [t04e2/r03-token]
+permissions: {}
+jobs:
+  reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Try to write with a read-only token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context=r03-probe --silent && echo "status written" || echo "gh exit $?"
+      - name: Look for an identity-token endpoint
+        run: |
+          echo "identity-token endpoint in this job: ${ACTIONS_ID_TOKEN_REQUEST_URL:-none}"
+  writer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Write one commit status with that permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context=r03-probe --jq '"status written: " + .context + " " + .state'
+  identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ask GitHub for a signed identity token and read its claims
+        run: |
+          TOKEN=$(curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ub-loader-lab" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          TOKEN="$TOKEN" python3 r03/claims.py
+  masking:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Mask a made-up secret, then change its shape
+        run: |
+          FAKE="ub-made-up-$(openssl rand -hex 4)"
+          echo "::add-mask::$FAKE"
+          echo "exact:    $FAKE"
+          echo "base64:   $(printf %s "$FAKE" | base64)"
+          echo "reversed: $(printf %s "$FAKE" | rev)"
+          echo "spaced:   $(printf %s "$FAKE" | sed 's/./& /g')"
