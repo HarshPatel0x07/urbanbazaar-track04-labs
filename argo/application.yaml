@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ub-loader
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/HarshPatel0x07/urbanbazaar-track04-labs
+    targetRevision: t04e2/p03-gitops
+    path: gitops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ub-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
