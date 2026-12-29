@@ -4,4 +4,4 @@ runs:
   using: composite
   steps:
     - shell: bash
-      run: echo "feed-banner 1.0 - the code Rohan reviewed"
+      run: echo "R04-MARKER new code that nobody reviewed, now running in this job"
