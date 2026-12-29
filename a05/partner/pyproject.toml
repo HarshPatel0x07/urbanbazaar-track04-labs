@@ -1,0 +1,4 @@
+[project]
+name = "ub-partner"
+version = "1.2.0"
+requires-python = ">=3.13"

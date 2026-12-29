@@ -1,0 +1,7 @@
+# One table per feature flag: an owner, an expiry date and where it is on (C16).
+[TAX_COLUMNS_ENABLED]
+owner = "Neha"
+expires = 2029-03-31
+dev = true
+prod = false
+prod_dates = []  # business dates that get the columns before the rest of prod

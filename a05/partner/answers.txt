@@ -1,0 +1,3 @@
+GST on the frozen copy, in rupees: 
+GST that the flat 18% draft would report on it, in rupees: 
+Does switching the flag off change files already published (yes or no): 

@@ -1,0 +1,139 @@
+name: a05-release
+on:
+  push:
+    branches: ["t04e2/a05-release"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: a05/partner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet pytest==9.2.0
+      - run: python -m pytest -q -p no:cacheprovider test_tax_columns.py
+      - name: Dry run of every date, publishing nothing
+        run: python ../rehearse.py
+  build:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      sha256: ${{ steps.make.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Build the release file once
+        id: make
+        working-directory: a05/partner
+        run: |
+          python make_release.py | tee build.txt
+          echo "sha256=$(awk '{print $NF}' build.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: a05/partner/dist/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: a05/partner/dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+  oracle:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23.26.4-slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "true"
+          APP_USER: ub_ci
+          APP_USER_PASSWORD: a05_${{ github.run_id }}
+        options: >-
+          --health-cmd "healthcheck.sh"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Expand the Oracle table and keep the old writer working
+        env:
+          ORACLE: ${{ job.services.oracle.id }}
+        run: |
+          python a05/oracle/make_load.py > all.sql
+          cat a05/oracle/expand.sql >> all.sql
+          docker cp all.sql "$ORACLE:/tmp/all.sql"
+          docker exec "$ORACLE" sqlplus -s -L "ub_ci/a05_${GITHUB_RUN_ID}@//localhost:1521/FREEPDB1" @/tmp/all.sql
+  release:
+    needs: [build, oracle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: a05-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Check the digest and where the file was built
+        env:
+          WANT: ${{ needs.build.outputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$WANT  $(ls dist/*.zip)" | sha256sum -c -
+          gh attestation verify dist/*.zip --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/a05-release.yml"
+      - name: Install beside 1.1.0 and run with the flag off
+        run: |
+          python -m zipfile -e dist/*.zip job/1.2.0
+          cp -r a05/partner/incoming a05/partner/published a05/partner/flags.toml job/1.2.0/
+          python job/1.2.0/publish.py 2025-09-30
+          cmp a05/partner/published/partner_2025-09-30.csv job/1.2.0/published/partner_2025-09-30.csv
+          echo "flag off: the 1.2.0 file has the same bytes as the 1.1.0 file"
+      - name: Write the release record
+        env:
+          WANT: ${{ needs.build.outputs.sha256 }}
+        run: |
+          python - <<'EOF' | tee release-record.json
+          import json, os
+          env = os.environ
+          print(json.dumps({"version": "1.2.0", "commit": env["GITHUB_SHA"], "sha256": env["WANT"],
+                            "workflow_run": env["GITHUB_RUN_ID"], "flag_at_release": "off",
+                            "rollback_to": "1.1.0"}, indent=2))
+          EOF
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-record
+          path: release-record.json
+          retention-days: 30

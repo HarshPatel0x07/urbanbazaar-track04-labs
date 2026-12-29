@@ -1,0 +1,13 @@
+{
+  "name": "tax_feed",
+  "version": 2,
+  "columns": {
+    "order_id": {"type": "bigint", "nullable": false},
+    "line_no": {"type": "int", "nullable": false},
+    "business_date": {"type": "date", "nullable": false},
+    "gross": {"type": "decimal(12,2)", "nullable": false},
+    "gst": {"type": "decimal(12,2)", "nullable": false},
+    "tax_amount": {"type": "decimal(12,2)", "nullable": true},
+    "taxable_amount": {"type": "decimal(12,2)", "nullable": true}
+  }
+}
