@@ -1,0 +1,116 @@
+name: D02 database changes
+on:
+  push:
+    branches: ['t04e2/d02-*']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  oracle:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sqlcl, flyway, hazards, editions]
+    services:
+      db:
+        image: gvenzl/oracle-free:23.26.4-slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "true"
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create throwaway schemas for this run
+        env:
+          CONTAINER: ${{ job.services.db.id }}
+          PART: ${{ matrix.part }}
+        run: |
+          APP_PASSWORD="p$(openssl rand -hex 12)"
+          echo "::add-mask::$APP_PASSWORD"
+          echo "APP_PASSWORD=$APP_PASSWORD" >> "$GITHUB_ENV"
+          case "$PART" in
+            sqlcl) users="d02_prod d02_ctx d02_empty d02_pop d02_path d02_base" ;;
+            flyway) users="d02_fly d02_flybase" ;;
+            hazards) users="d02_haz" ;;
+            editions) users="d02_ebr" ;;
+          esac
+          for u in $users; do
+            docker exec "$CONTAINER" createAppUser "$u" "$APP_PASSWORD" FREEPDB1 > /dev/null
+            docker exec -i "$CONTAINER" sqlplus -s / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          SET FEEDBACK OFF
+          ALTER SESSION SET CONTAINER = FREEPDB1;
+          GRANT CREATE VIEW, CREATE PROCEDURE, CREATE TRIGGER TO $u;
+          SQL
+          done
+          if [ "$PART" = hazards ]; then
+            docker exec -i "$CONTAINER" sqlplus -s / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          SET FEEDBACK OFF
+          ALTER SESSION SET CONTAINER = FREEPDB1;
+          GRANT SELECT ON v_\$session TO d02_haz;
+          SQL
+          fi
+          if [ "$PART" = flyway ]; then
+            docker exec -i "$CONTAINER" sqlplus -s / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          SET FEEDBACK OFF
+          ALTER SESSION SET CONTAINER = FREEPDB1;
+          CREATE TABLE d02_flybase.t04_sales (order_id NUMBER, line_no NUMBER, net_sales NUMBER(12,2));
+          SQL
+          fi
+          if [ "$PART" = editions ]; then
+            docker exec -i "$CONTAINER" sqlplus -s / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          ALTER SESSION SET CONTAINER = FREEPDB1;
+          ALTER USER d02_ebr ENABLE EDITIONS;
+          CREATE EDITION d02_v2 AS CHILD OF ora\$base;
+          GRANT USE ON EDITION d02_v2 TO d02_ebr;
+          SQL
+          fi
+      - name: Set up Python
+        if: matrix.part == 'hazards' || matrix.part == 'editions'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install python-oracledb
+        if: matrix.part == 'hazards' || matrix.part == 'editions'
+        run: python -m pip install --quiet oracledb==26.1.0 cryptography==51.0.1
+      - name: Probe DDL hazards
+        if: matrix.part == 'hazards'
+        env:
+          APP_USER: d02_haz
+        run: python -u d02/hazards.py
+      - name: Rehearse two editions
+        if: matrix.part == 'editions'
+        env:
+          APP_USER: d02_ebr
+        run: python -u d02/editions.py
+      - name: Download SQLcl
+        if: matrix.part == 'sqlcl'
+        run: |
+          curl -fsSL -o sqlcl.zip https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.3.2.330.1443.zip
+          sha256sum sqlcl.zip
+          unzip -q sqlcl.zip -d "$RUNNER_TEMP/sqlcl"
+          echo "SQLCL=$RUNNER_TEMP/sqlcl/sqlcl/bin/sql" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - name: Run the Liquibase rehearsal
+        if: matrix.part == 'sqlcl'
+        run: bash d02/liquibase/run_sqlcl.sh
+      - name: Run the Flyway rehearsal
+        if: matrix.part == 'flyway'
+        run: bash d02/flyway/run_flyway.sh
