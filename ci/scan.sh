@@ -59,6 +59,17 @@ say 'trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfix
 say "python3 ci/gate.py old-gate.json --today 2026-12-29 | tail -4"
 cp gate.json old-gate.json evidence/json/
 
+file nopip
+mkdir -p nopip
+printf 'FROM ub-loader:1.1.0\nUSER 0\nRUN /usr/local/bin/python -m pip uninstall -q -y pip\nUSER 10001:10001\n' > nopip/Dockerfile
+say 'cat nopip/Dockerfile'
+say 'docker build -q -t ub-loader:nopip nopip > /dev/null'
+say 'trivy image --quiet --scanners vuln --format json -o nopip.json ub-loader:nopip'
+say 'python3 ci/summarize.py nopip.json'
+say 'python3 ci/gate.py nopip.json --today 2026-12-29 | tail -1'
+say 'docker run --rm -v "$PWD/loader/tests/data:/data:ro" ub-loader:nopip /data/slice20.jsonl --max-bad-share 0.05 2>/dev/null'
+cp nopip.json evidence/json/
+
 file secretscan
 mkdir -p sec
 printf 'UB_LOADER_API_TOKEN=practice-not-a-real-token\n' > sec/loader.env
