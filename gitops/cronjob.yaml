@@ -1,0 +1,78 @@
+# The nightly load: one Job each night at 02:00 in India, for the previous business date.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ub-loader-nightly
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Kolkata
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 7
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      podFailurePolicy:
+        rules:
+          - action: FailJob
+            onExitCodes:
+              containerName: loader
+              operator: In
+              values: [2]
+          - action: Ignore
+            onPodConditions:
+              - type: DisruptionTarget
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: loader
+              image: localhost:5000/ub-loader@sha256:f92ad9fcb795fd9ec8c3a900acbe0a5bae0287aeb4f53b628157c98823420369
+              command: ["sh", "-c"]
+              args:
+                - |
+                  day="${FEED_DAY:-$(TZ=Asia/Kolkata date -d yesterday +%F)}"
+                  echo "business date $day"
+                  exec ub-loader --config /etc/ub-loader/prod.toml "/data/$day.jsonl"
+              env:
+                - name: UB_LOADER_API_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: ub-loader-token
+                      key: token
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: settings
+                  mountPath: /etc/ub-loader
+                  readOnly: true
+                - name: feed
+                  mountPath: /data
+                  readOnly: true
+          volumes:
+            - name: settings
+              configMap:
+                name: ub-loader-settings
+            - name: feed
+              persistentVolumeClaim:
+                claimName: ub-feed
+                readOnly: true

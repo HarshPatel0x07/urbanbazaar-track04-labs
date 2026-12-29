@@ -1,0 +1,10 @@
+# C16's prod.toml, handed to the pod as a file. Change it by review, like code.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ub-loader-settings
+data:
+  prod.toml: |
+    # The prod environment. Reviewed like code.
+    max_bad_share = 0.005
+    log_level = "INFO"
