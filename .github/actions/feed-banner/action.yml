@@ -1,0 +1,7 @@
+name: feed-banner
+description: Print the feed banner
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "feed-banner 1.0 - the code Rohan reviewed"
