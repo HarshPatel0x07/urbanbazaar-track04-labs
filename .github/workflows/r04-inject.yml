@@ -1,0 +1,35 @@
+# R04 defensive demo: the title comes from a file on this branch and stands in for a
+# pull request title. The payload only prints a marker.
+name: r04-inject
+on:
+  push:
+    branches: ["t04e2/r04-inject"]
+permissions:
+  contents: read
+jobs:
+  inline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pr
+        name: Read the title
+        run: echo "title=$(cat r04/title.txt)" >> "$GITHUB_OUTPUT"
+      - name: Check the title, pasted into the script
+        run: echo "Checking title ${{ steps.pr.outputs.title }}"
+  through-env:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pr
+        name: Read the title
+        run: echo "title=$(cat r04/title.txt)" >> "$GITHUB_OUTPUT"
+      - name: Check the title, passed through env
+        env:
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+        run: printf 'Checking title %s\n' "$PR_TITLE"
