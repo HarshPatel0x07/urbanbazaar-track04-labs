@@ -33,4 +33,4 @@ jobs:
           CONTAINER: ${{ job.services.oracle.id }}
         run: bash r03/admin.sh
       - name: Check the loader's grants
-        run: python r03/grants.py
+        run: python -u r03/grants.py

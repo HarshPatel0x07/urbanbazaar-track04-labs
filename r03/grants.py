@@ -1,4 +1,6 @@
 """R03: find the least privilege the nightly MERGE needs, then audit the grants against a policy."""
+import threading
+
 import oracledb
 
 from oracle_common import admin_connection, attempt, connect, create_user, run, short
@@ -41,6 +43,17 @@ def merge_needs(admin):
     raise SystemExit("the MERGE still fails")
 
 
+def waiting_load(report):
+    """Start the load while the reader holds its lock, look after 3 seconds, then release the lock."""
+    with connect("UB_LOAD_A") as load:
+        worker = threading.Thread(target=attempt, args=("  the load, after the reader let go", load, MERGE))
+        worker.start()
+        worker.join(timeout=3)
+        print(f"{'  the load, 3 seconds later':<44} {'still waiting' if worker.is_alive() else 'done'}")
+        report.rollback()
+        worker.join()
+
+
 def report_reader(admin):
     print("\n== A report reader: SELECT or READ? ==")
     run(admin, f"GRANT SELECT ON {TABLE} TO ub_report")
@@ -51,10 +64,7 @@ def report_reader(admin):
             print(f"{'SELECT: lock the whole table':<44} ok")
         except oracledb.Error as error:
             print(f"{'SELECT: lock the whole table':<44} {short(error)}")
-        with connect("UB_LOAD_A") as load:
-            load.call_timeout = 3000
-            attempt("  the load meanwhile, 3 second limit", load, MERGE)
-        report.rollback()
+        waiting_load(report)
     run(admin, f"REVOKE SELECT ON {TABLE} FROM ub_report")
     run(admin, f"GRANT READ ON {TABLE} TO ub_report")
     with connect("UB_REPORT") as report:
@@ -109,6 +119,19 @@ def drift(admin, load_read):
     run(admin, "GRANT ub_hotfix TO ub_load_b")
 
 
+def direct_revoke(admin):
+    print("\n== Revoking a direct grant reaches open sessions at once ==")
+    with connect("UB_LOAD_A") as session:
+        insert = f"INSERT INTO {TABLE} VALUES (250001, 1, 10, 1)"
+        run(session, insert)
+        session.rollback()
+        print(f"{'open session: insert a line, then roll back':<44} ok")
+        run(admin, f"REVOKE INSERT ON {TABLE} FROM ub_load_a")
+        print(f"admin: REVOKE INSERT ON {TABLE} FROM ub_load_a")
+        attempt("same session: insert it again", session, insert)
+    run(admin, f"GRANT INSERT ON {TABLE} TO ub_load_a")
+
+
 def dba_overnight(admin, auditor, policy):
     print("\n== Overnight, somebody granted the loader DBA ==")
     run(admin, "GRANT DBA TO ub_load_a")
@@ -119,9 +142,8 @@ def dba_overnight(admin, auditor, policy):
         run(admin, "REVOKE DBA FROM ub_load_a")
         print("admin: REVOKE DBA FROM ub_load_a")
         attempt("same session: read DBA_USERS again", session, probe)
-        run(admin, f"REVOKE INSERT ON {TABLE} FROM ub_load_a")
-        print(f"admin: REVOKE INSERT ON {TABLE} FROM ub_load_a")
-        attempt("same session: insert a line", session, f"INSERT INTO {TABLE} VALUES (250001, 1, 10, 1)")
+        attempt("same session: is DBA still enabled?", session,
+                "SELECT role FROM session_roles WHERE role = 'DBA'")
     with connect("UB_LOAD_A") as fresh:
         attempt("new session: read DBA_USERS", fresh, probe)
 
@@ -150,6 +172,7 @@ def main():
             attempt("UB_LOAD_B loads order 250000", b, MERGE)
         audit(auditor, {"UB_LOAD_B": policy["UB_LOAD_B"]})
         run(admin, f"REVOKE UPDATE ON {TABLE} FROM PUBLIC")
+        direct_revoke(admin)
         dba_overnight(admin, auditor, policy)
 
 
