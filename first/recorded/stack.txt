@@ -1,1 +1,20 @@
 # Recorded on a hosted GitHub Actions runner.
+
+# 1. Rohan's first compose.yaml
+$ docker compose up -d
+$ docker compose ps -a
+init_schema   exited    1
+loader        running   0
+oracle        running   0
+$ docker compose logs init_schema
+ORA-12514: Cannot connect to database. Service FREEPDB1 is not registered with
+the listener at host 172.18.0.2 port 1521.
+SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus
+
+# 2. The repaired compose.yaml, after the load
+$ docker compose down
+$ docker volume ls --filter name=ub-load --format '{{.Name}}'
+ub-load_oradata
+$ docker compose down -v
+$ docker volume ls --filter name=ub-load --format '{{.Name}}'
+$

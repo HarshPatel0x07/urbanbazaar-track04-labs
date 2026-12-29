@@ -39,7 +39,7 @@ for i in $(seq 1 90); do
     [ "$(docker inspect -f '{{.State.Status}}' ub-load-init_schema-1 2>/dev/null)" = exited ] && break
     sleep 1
 done
-say "docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.ExitCode}}'"
+say "docker compose ps -a --format 'table {{.Service}}\t{{.Status}}'"
 say 'docker compose logs --no-log-prefix init_schema'
 say 'docker compose port oracle 1521'
 say "docker compose config | grep -i password"
@@ -83,7 +83,7 @@ docker compose down -v > /dev/null 2>&1
 
 file run
 say 'docker compose run --rm loader'
-say "docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.ExitCode}}'"
+say "docker compose ps -a --format 'table {{.Service}}\t{{.Status}}'"
 say 'docker compose logs --no-log-prefix init_schema'
 say 'docker compose run --rm loader /data/feed_cut.jsonl'
 say 'docker compose up -d --wait 2>&1'

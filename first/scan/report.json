@@ -1,1 +1,51 @@
-{"SchemaVersion": 2, "ArtifactName": "ub-loader:1.1.0", "Results": []}
+{
+ "SchemaVersion": 2,
+ "ArtifactName": "ub-loader:1.1.0",
+ "Results": [
+  {
+   "Target": "ub-loader:1.1.0 (debian 13.8)",
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2026-136270",
+     "PkgName": "libc6",
+     "InstalledVersion": "2.41-12+deb13u5",
+     "Severity": "HIGH",
+     "FixedVersion": "2.41-12+deb13u6"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107494",
+     "PkgName": "libssl3t64",
+     "InstalledVersion": "3.5.9-1~deb13u1",
+     "Severity": "HIGH",
+     "FixedVersion": "3.5.10-1~deb13u1"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-97687",
+     "PkgName": "urllib3",
+     "InstalledVersion": "2.7.0",
+     "Severity": "HIGH",
+     "FixedVersion": "2.8.0"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-76642",
+     "PkgName": "bsdutils",
+     "InstalledVersion": "1:2.41.5-0+deb13u1",
+     "Severity": "HIGH"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-78408",
+     "PkgName": "bsdutils",
+     "InstalledVersion": "1:2.41.5-0+deb13u1",
+     "Severity": "HIGH"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-115819",
+     "PkgName": "libc-bin",
+     "InstalledVersion": "2.41-12+deb13u5",
+     "Severity": "MEDIUM",
+     "FixedVersion": "2.41-12+deb13u6"
+    }
+   ]
+  }
+ ]
+}
