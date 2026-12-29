@@ -184,11 +184,12 @@ RECORDED = """# Recorded on a hosted GitHub Actions runner.
 
 # 1. Rohan's first compose.yaml
 $ docker compose up -d
-$ docker compose ps -a
-init_schema   exited    1
-loader        running   0
-oracle        running   0
-$ docker compose logs init_schema
+$ docker compose ps -a --format 'table {{.Service}}\\t{{.Status}}'
+SERVICE       STATUS
+init_schema   Exited (1) Less than a second ago
+loader        Up Less than a second
+oracle        Up Less than a second
+$ docker compose logs --no-log-prefix init_schema
 ORA-12514: Cannot connect to database. Service FREEPDB1 is not registered with
 the listener at host 172.18.0.2 port 1521.
 SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus
@@ -347,10 +348,9 @@ def compose_checks(results, repo):
     pulled = [i for i in pulled if not i.startswith("ub-loader:")]
     record(results, pulled and all(re.search(r"@sha256:[0-9a-f]{64}$", i) for i in pulled),
            "every pulled image pinned by digest", "Add @sha256: and the digest you tested.")
-    if shutil.which("docker"):
+    if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0:
         done = subprocess.run(["docker", "compose", "config", "-q"], cwd=repo, capture_output=True, text=True)
-        if "is not a docker command" not in done.stderr:
-            record(results, done.returncode == 0, "Compose accepts the file", done.stderr.strip()[:300])
+        record(results, done.returncode == 0, "Compose accepts the file", done.stderr.strip()[:300])
 
 
 # ----- the gate -----
