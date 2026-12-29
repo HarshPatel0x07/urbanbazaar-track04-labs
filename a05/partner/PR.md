@@ -2,7 +2,7 @@
 
 ## What changed
 build adds tax_amount and taxable_amount behind TAX_COLUMNS_ENABLED. gate.py compares every new value with its
-invoice. The tax_feed contract moves to version 2.
+invoice. The partner_file contract moves to version 2.
 
 ## Why
 The partner asks for the tax and the amount before tax on each line. Record 0034 holds the choice.

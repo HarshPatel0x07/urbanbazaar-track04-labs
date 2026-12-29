@@ -1,5 +1,5 @@
 {
-  "name": "tax_feed",
+  "name": "partner_file",
   "version": 2,
   "columns": {
     "order_id": {"type": "bigint", "nullable": false},

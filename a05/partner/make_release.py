@@ -9,7 +9,7 @@ from ub_partner.job import version
 
 HERE = Path(__file__).resolve().parent
 FILES = ["CHANGELOG.md", "pyproject.toml", "backfill.py", "compare.py", "gate.py", "publish.py", "rollback.py",
-         "contracts/tax_feed.json", "ub_partner/__init__.py", "ub_partner/job.py"]
+         "contracts/partner_file.json", "ub_partner/__init__.py", "ub_partner/job.py"]
 
 target = HERE / "dist" / f"ub-partner-{version()}.zip"
 target.parent.mkdir(exist_ok=True)
