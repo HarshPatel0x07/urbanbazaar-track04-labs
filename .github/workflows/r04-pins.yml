@@ -1,0 +1,19 @@
+# R04 defensive demo: one action called by a moving name and by a full commit ID.
+# t04e2/r04-action is a branch in this repository, so it can be moved on purpose.
+name: r04-pins
+on:
+  push:
+    branches: ["t04e2/r04-pins"]
+permissions:
+  contents: read
+jobs:
+  by-name:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: HarshPatel0x07/urbanbazaar-track04-labs/.github/actions/feed-banner@t04e2/r04-action
+  by-commit-id:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: HarshPatel0x07/urbanbazaar-track04-labs/.github/actions/feed-banner@187addaec6f1f10b5b20d6a0118f9b880f494073

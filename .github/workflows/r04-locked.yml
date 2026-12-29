@@ -1,0 +1,13 @@
+# R04 defensive demo: the same moving name, with its commit recorded in actions.lock.
+name: r04-locked
+on:
+  push:
+    branches: ["t04e2/r04-pins"]
+permissions:
+  contents: read
+jobs:
+  locked:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: HarshPatel0x07/urbanbazaar-track04-labs/.github/actions/feed-banner@t04e2/r04-action
