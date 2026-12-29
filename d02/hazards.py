@@ -100,92 +100,97 @@ with connect() as db:
 
     section("locks")
     cases = [
-        ("add a nullable column", "ALTER TABLE t04_lock ADD (memo VARCHAR2(20))"),
-        ("add a column with a default", "ALTER TABLE t04_lock ADD (flag NUMBER DEFAULT 0 NOT NULL)"),
-        ("widen a number", "ALTER TABLE t04_lock MODIFY (net_sales NUMBER(14,2))"),
-        ("rename a column", "ALTER TABLE t04_lock RENAME COLUMN spare TO spare2"),
-        ("drop a column", "ALTER TABLE t04_lock DROP COLUMN spare"),
-        ("add a check, not validated", "ALTER TABLE t04_lock ADD CONSTRAINT t04_lock_ck "
-                                       "CHECK (net_sales >= 0) ENABLE NOVALIDATE"),
-        ("create an index", "CREATE INDEX t04_lock_ix ON t04_lock (net_sales)"),
-        ("create an index online", "CREATE INDEX t04_lock_ix ON t04_lock (net_sales) ONLINE"),
+        ("add a nullable column", "ALTER TABLE {t} ADD (memo VARCHAR2(20))"),
+        ("add a column with a default", "ALTER TABLE {t} ADD (flag NUMBER DEFAULT 0 NOT NULL)"),
+        ("widen a number", "ALTER TABLE {t} MODIFY (net_sales NUMBER(14,2))"),
+        ("rename a column", "ALTER TABLE {t} RENAME COLUMN spare TO spare2"),
+        ("drop a column", "ALTER TABLE {t} DROP COLUMN spare"),
+        ("add a check, not validated", "ALTER TABLE {t} ADD CONSTRAINT {t}_ck CHECK (net_sales >= 0) "
+                                       "ENABLE NOVALIDATE"),
+        ("create an index", "CREATE INDEX {t}_ix ON {t} (net_sales)"),
+        ("create an index online", "CREATE INDEX {t}_ix ON {t} (net_sales) ONLINE"),
     ]
-    print("A second session has updated line 1 and not committed. DDL_LOCK_TIMEOUT = 1.")
-    for label, ddl in cases:
-        fresh(cur, "t04_lock", ", spare NUMBER")
-        with connect() as writer:
-            writer.cursor().execute("UPDATE t04_lock SET net_sales = net_sales WHERE line_no = 1")
-            ddl_con = connect()
-            ddl_con.call_timeout = 8000
-            ddl_cur = ddl_con.cursor()
-            ddl_cur.execute("ALTER SESSION SET ddl_lock_timeout = 1")
-            started = time.time()
-            try:
-                ddl_cur.execute(ddl)
-                result = "ran"
-            except oracledb.Error as exc:
-                result = code(exc)[:90]
-            elapsed = time.time() - started
-            print(f"{label:<28} {elapsed:4.1f} s  {result}")
-            writer.rollback()
-            try:
-                ddl_con.close()
-            except oracledb.Error:
-                pass
-    end("locks")
+    print("Session A updated line 1 and commits 5 s later. DDL_LOCK_TIMEOUT = 1 for the change.")
 
-    section("lock_queue")
-    fresh(cur, "t04_lock")
-    writer = connect()
-    writer.cursor().execute("UPDATE t04_lock SET net_sales = net_sales WHERE line_no = 1")
-    print("0 s: session A updates line 1 and keeps the transaction open")
-    start = time.time()
-    notes = {}
-
-    def ddl_job():
+    def attempt(table, ddl, timeout, notes):
         with connect() as con:
             c = con.cursor()
-            c.execute("ALTER SESSION SET ddl_lock_timeout = 30")
+            c.execute(f"ALTER SESSION SET ddl_lock_timeout = {timeout}")
+            notes["sid"] = int(c.execute("SELECT SYS_CONTEXT('USERENV', 'SID') FROM dual").fetchone()[0])
+            started = time.time()
             try:
-                c.execute("ALTER TABLE t04_lock MODIFY (net_sales NUMBER(14,2))")
-                notes["B"] = f"{time.time() - start:.0f} s: session B's ALTER (timeout 30) finished"
+                c.execute(ddl)
+                notes["result"] = "ran"
             except oracledb.Error as exc:
-                notes["B"] = f"{time.time() - start:.0f} s: session B failed: {code(exc)}"
+                notes["result"] = code(exc).split(" (Type")[0][:44]
+            notes["seconds"] = time.time() - started
 
-    def second_writer():
-        with connect() as con:
-            con.call_timeout = 20000
-            try:
-                con.cursor().execute("UPDATE t04_lock SET net_sales = net_sales WHERE line_no = 2")
+    for i, (label, ddl) in enumerate(cases):
+        table = f"t04_lock{i}"
+        fresh(cur, table, ", spare NUMBER")
+        writer = connect()
+        writer.cursor().execute(f"UPDATE {table} SET net_sales = net_sales WHERE line_no = 1")
+        notes = {}
+        job = threading.Thread(target=attempt, args=(table, ddl.format(t=table), 1, notes))
+        job.start()
+        job.join(5)
+        waiting = ""
+        if job.is_alive():
+            row = cur.execute("SELECT event FROM v$session WHERE sid = :s", s=notes["sid"]).fetchone()
+            waiting = f" after waiting on {row[0]}"
+        writer.commit()
+        job.join(60)
+        writer.close()
+        print(f"{label:<28}{notes.get('seconds', -1):5.1f} s  {notes.get('result', 'no result')}{waiting}")
+    end("locks")
+
+    for name, ddl in (("queue_modify", "ALTER TABLE t04_queue MODIFY (net_sales NUMBER(14,2))"),
+                      ("queue_add", "ALTER TABLE t04_queue ADD (memo VARCHAR2(20))")):
+        section(name)
+        try:
+            cur.execute("DROP TABLE t04_queue PURGE")
+        except oracledb.Error:
+            pass
+        fresh(cur, "t04_queue")
+        writer = connect()
+        writer.cursor().execute("UPDATE t04_queue SET net_sales = net_sales WHERE line_no = 1")
+        start = time.time()
+        notes, third = {}, {}
+
+        def second_writer():
+            with connect() as con:
+                begun = time.time()
+                con.cursor().execute("UPDATE t04_queue SET net_sales = net_sales WHERE line_no = 2")
                 con.commit()
-                notes["C"] = f"{time.time() - start:.0f} s: session C's update of line 2 finished"
-            except oracledb.Error as exc:
-                notes["C"] = f"{time.time() - start:.0f} s: session C failed: {code(exc)}"
+                third["done"] = time.time() - start
+                third["waited"] = time.time() - begun
 
-    b = threading.Thread(target=ddl_job)
-    b.start()
-    print("0 s: session B runs ALTER TABLE ... MODIFY with DDL_LOCK_TIMEOUT = 30")
-    time.sleep(3)
-    c = threading.Thread(target=second_writer)
-    c.start()
-    print(f"{time.time() - start:.0f} s: session C updates line 2, a different row")
-    time.sleep(3)
-    print(f"{time.time() - start:.0f} s: waiting sessions seen in v$session:")
-    for sid, event, blocker in cur.execute(
-            "SELECT sid, event, blocking_session FROM v$session WHERE username = :u "
-            "AND state = 'WAITING' AND wait_class <> 'Idle' ORDER BY sid", u=os.environ["APP_USER"].upper()):
-        print(f"       sid {sid}: {event}, blocked by sid {blocker}")
-    time.sleep(2)
-    reader = cur.execute("SELECT SUM(net_sales) FROM t04_lock").fetchone()[0]
-    print(f"{time.time() - start:.0f} s: a reader still gets SUM = {reader}")
-    writer.commit()
-    print(f"{time.time() - start:.0f} s: session A commits")
-    b.join()
-    c.join()
-    for key in ("B", "C"):
-        print(notes.get(key, f"{key}: no result"))
-    writer.close()
-    end("lock_queue")
+        print("0 s  A updates line 1 and does not commit")
+        b = threading.Thread(target=attempt, args=("t04_queue", ddl, 30, notes))
+        b.start()
+        print(f"0 s  B runs {ddl.split('t04_queue ')[1]} with DDL_LOCK_TIMEOUT = 30")
+        time.sleep(2)
+        c = threading.Thread(target=second_writer)
+        c.start()
+        print(f"{time.time() - start:.0f} s  C updates line 2, a different row")
+        time.sleep(2)
+        for sid, event, blocker in cur.execute(
+                "SELECT sid, event, blocking_session FROM v$session WHERE username = :u "
+                "AND state = 'WAITING' AND wait_class <> 'Idle' ORDER BY sid",
+                u=os.environ["APP_USER"].upper()).fetchall():
+            who = "B" if sid == notes.get("sid") else "C"
+            print(f"     {who} is waiting on {event}")
+        total = cur.execute("SELECT SUM(net_sales) FROM t04_queue").fetchone()[0]
+        print(f"{time.time() - start:.0f} s  a reader still gets SUM = {total}")
+        time.sleep(2)
+        writer.commit()
+        print(f"{time.time() - start:.0f} s  A commits")
+        b.join(60)
+        c.join(60)
+        writer.close()
+        print(f"     B's ALTER {notes.get('result')} after {notes.get('seconds', -1):.0f} s; "
+              f"C's update waited {third.get('waited', -1):.0f} s")
+        end(name)
 
     section("invalidation")
     fresh(cur, "t04_inv")

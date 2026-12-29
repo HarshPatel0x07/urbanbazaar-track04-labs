@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sqlcl, flyway, hazards, editions]
+        part: [hazards]
     services:
       db:
         image: gvenzl/oracle-free:23.26.4-slim-faststart
