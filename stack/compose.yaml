@@ -1,0 +1,54 @@
+# The load rehearsal: an Oracle database, one schema step and the loader.
+name: ub-load
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23.26.4-slim-faststart@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268
+    environment:
+      ORACLE_PASSWORD_FILE: /run/secrets/oracle_password
+      APP_USER: ub_app
+      APP_USER_PASSWORD_FILE: /run/secrets/app_password
+    secrets: [oracle_password, app_password]
+    volumes:
+      - oradata:/opt/oracle/oradata
+    ports:
+      - "127.0.0.1:1522:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  init_schema:
+    image: gvenzl/oracle-free:23.26.4-slim-faststart@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268
+    entrypoint: ["bash", "-c", "sqlplus -S -L ub_app@//oracle/FREEPDB1 @/ops/schema.sql < /run/secrets/app_password"]
+    secrets: [app_password]
+    volumes:
+      - ./ops:/ops:ro
+    depends_on:
+      oracle:
+        condition: service_healthy
+
+  loader:
+    image: ub-loader:1.1.0
+    command: ["/data/feed.jsonl"]
+    volumes:
+      - ./feed:/data:ro
+      - ./ops:/ops:ro
+      - ./out:/out
+    network_mode: "none"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      init_schema:
+        condition: service_completed_successfully
+
+volumes:
+  oradata:
+
+secrets:
+  oracle_password:
+    file: ./secrets/oracle_password.txt
+  app_password:
+    file: ./secrets/app_password.txt

@@ -1,0 +1,3 @@
+Oracle error the first schema step reported (ORA- and five digits):
+Volumes left after docker compose down:
+Volumes left after docker compose down -v:

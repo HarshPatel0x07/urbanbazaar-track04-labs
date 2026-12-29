@@ -1,0 +1,32 @@
+# Rohan's first load rehearsal.
+name: ub-load
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: "Practice_Sys_1"
+      APP_USER: ub_app
+      APP_USER_PASSWORD: "Practice_App_1"
+    ports:
+      - "1522:1521"
+
+  init_schema:
+    image: gvenzl/oracle-free:23-slim-faststart
+    entrypoint: ["bash", "-c", "echo \"$$APP_PASSWORD\" | sqlplus -S -L ub_app@//oracle/FREEPDB1 @/ops/schema.sql"]
+    environment:
+      APP_PASSWORD: "Practice_App_1"
+    volumes:
+      - ./ops:/ops
+    depends_on:
+      - oracle
+
+  loader:
+    image: ub-loader:1.1.0
+    command: ["/data/feed.jsonl"]
+    volumes:
+      - ./feed:/data
+      - ./ops:/ops
+      - ./out:/out
+    depends_on:
+      - init_schema

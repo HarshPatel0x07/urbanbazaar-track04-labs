@@ -1,0 +1,3 @@
+# The prod environment. Reviewed like code.
+max_bad_share = 0.005
+log_level = "INFO"

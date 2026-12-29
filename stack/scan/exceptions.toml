@@ -1,0 +1,6 @@
+# One [[exception]] table per accepted finding, each with a reason and an end date:
+# [[exception]]
+# id = "CVE-0000-00000"
+# package = "name"
+# reason = "why it can wait"
+# expires = 2028-11-07
