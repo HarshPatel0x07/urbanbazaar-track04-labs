@@ -1,0 +1,36 @@
+name: r03 rotate
+on:
+  push:
+    branches: [t04e2/r03-rotate]
+permissions:
+  contents: read
+jobs:
+  rotate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23.26.4-slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "true"
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet oracledb==26.1.0
+      - name: Create the drill's admin account for this run only
+        env:
+          CONTAINER: ${{ job.services.oracle.id }}
+        run: bash r03/admin.sh
+      - name: Rotate the load's password while loads run
+        run: python r03/rotate_drill.py
