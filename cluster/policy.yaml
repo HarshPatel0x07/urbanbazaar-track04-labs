@@ -1,0 +1,7 @@
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: loader
+          operator: In
+          values: [2]

@@ -1,0 +1,29 @@
+# Rohan's first try: the shape most examples show.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ub-loader
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ub-loader
+  template:
+    metadata:
+      labels:
+        app: ub-loader
+    spec:
+      containers:
+        - name: loader
+          image: localhost:5000/ub-loader:1.1.0
+          args: ["/data/2028-10-28.jsonl"]
+          env:
+            - name: UB_LOADER_API_TOKEN
+              value: "practice-token-7f3a"
+          volumeMounts:
+            - name: feed
+              mountPath: /data
+      volumes:
+        - name: feed
+          persistentVolumeClaim:
+            claimName: ub-feed

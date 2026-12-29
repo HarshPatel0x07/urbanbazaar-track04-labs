@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-NAME
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: loader
+          image: localhost:5000/ub-loader@sha256:DIGEST
+          args: ["/data/FEED"]
+          volumeMounts:
+            - name: feed
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: feed
+          persistentVolumeClaim:
+            claimName: ub-feed

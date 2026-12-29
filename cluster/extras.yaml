@@ -1,0 +1,140 @@
+# Short-lived pods, each showing one thing. kind.sh applies one document at a time.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: every-minute
+spec:
+  schedule: "*/1 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: loader
+              image: localhost:5000/ub-loader@sha256:DIGEST
+              args: ["/data/2028-10-28.jsonl"]
+              volumeMounts:
+                - name: feed
+                  mountPath: /data
+                  readOnly: true
+          volumes:
+            - name: feed
+              persistentVolumeClaim:
+                claimName: ub-feed
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: peek
+spec:
+  restartPolicy: Never
+  containers:
+    - name: peek
+      image: localhost:5000/ub-loader@sha256:DIGEST
+      command: ["printenv", "TOKEN"]
+      env:
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: ub-loader-token
+              key: token
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: too-big
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loader
+      image: localhost:5000/ub-loader@sha256:DIGEST
+      resources:
+        requests:
+          memory: 64Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-image
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loader
+      image: localhost:5000/ub-loader@sha256:1111111111111111111111111111111111111111111111111111111111111111
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: as-root
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: python
+      image: localhost:5000/python:3.14.10-slim-trixie
+      command: ["python", "-c", "print('hello')"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: oom-MEM
+  labels:
+    demo: oom
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loader
+      image: localhost:5000/ub-loader@sha256:DIGEST
+      args: ["/data/2028-10-28.jsonl"]
+      resources:
+        requests:
+          memory: MEMMi
+        limits:
+          memory: MEMMi
+      volumeMounts:
+        - name: feed
+          mountPath: /data
+          readOnly: true
+  volumes:
+    - name: feed
+      persistentVolumeClaim:
+        claimName: ub-feed
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: feed-delivery
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: delivery
+      image: localhost:5000/ub-loader@sha256:DIGEST
+      command: ["sleep", "600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: feed
+          mountPath: /data
+  volumes:
+    - name: feed
+      persistentVolumeClaim:
+        claimName: ub-feed
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ub-feed
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 50Mi
