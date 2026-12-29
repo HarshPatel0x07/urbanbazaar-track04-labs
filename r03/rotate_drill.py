@@ -82,9 +82,13 @@ def retry_storm(admin):
     run(admin, "ALTER USER ub_load_a ACCOUNT UNLOCK")
     old = passwords["UB_LOAD_A"]
     set_password(admin, "UB_LOAD_A", new_password())
-    limit = int(run(admin, "SELECT limit FROM dba_profiles WHERE profile = 'DEFAULT' "
-                           "AND resource_name = 'FAILED_LOGIN_ATTEMPTS'")[0][0])
-    print(f"DEFAULT profile FAILED_LOGIN_ATTEMPTS: {limit}")
+    default = run(admin, "SELECT limit FROM dba_profiles WHERE profile = 'DEFAULT' "
+                         "AND resource_name = 'FAILED_LOGIN_ATTEMPTS'")[0][0]
+    print(f"DEFAULT profile in this image: FAILED_LOGIN_ATTEMPTS {default}")
+    limit = 10  # Oracle's documented default, set here because the image relaxed it
+    run(admin, f"CREATE PROFILE ub_load_limits LIMIT FAILED_LOGIN_ATTEMPTS {limit} PASSWORD_LOCK_TIME 1")
+    run(admin, "ALTER USER ub_load_a PROFILE ub_load_limits")
+    print(f"UB_LOAD_A now uses ub_load_limits: FAILED_LOGIN_ATTEMPTS {limit}")
     for number in range(1, limit + 1):
         result = login("UB_LOAD_A", old)
         if number in (1, limit):

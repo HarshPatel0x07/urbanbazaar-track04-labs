@@ -33,4 +33,4 @@ jobs:
           CONTAINER: ${{ job.services.oracle.id }}
         run: bash r03/admin.sh
       - name: Rotate the load's password while loads run
-        run: python r03/rotate_drill.py
+        run: python -u r03/rotate_drill.py
